@@ -29,14 +29,23 @@ const (
 // implemented lista los pasos que el motor sabe ejecutar de verdad.
 var implemented = map[string]bool{
 	"validate": true, "partition": true, "format": true, "mount": true, "unpack": true,
+	"fstab": true, "system": true, "user": true, "desktop": true,
+	"bootloader": true, "services": true, "finish": true,
 }
 
 // stepError asocia cada paso con el código de error de su fallo.
 var stepError = map[string]string{
-	"partition": events.ErrPartition,
-	"format":    events.ErrFormat,
-	"mount":     events.ErrMount,
-	"unpack":    events.ErrUnpack,
+	"partition":  events.ErrPartition,
+	"format":     events.ErrFormat,
+	"mount":      events.ErrMount,
+	"unpack":     events.ErrUnpack,
+	"fstab":      events.ErrSystem,
+	"system":     events.ErrSystem,
+	"user":       events.ErrUser,
+	"desktop":    events.ErrSystem,
+	"bootloader": events.ErrBootloader,
+	"services":   events.ErrSystem,
+	"finish":     events.ErrSystem,
 }
 
 func main() {
@@ -60,7 +69,7 @@ func describe(p steps.Part) string {
 
 // buildCmds devuelve los comandos de un paso; known es false si el paso aún
 // no está implementado.
-func buildCmds(id string, cfg *config.Config, parts []steps.Part) (cmds []steps.Cmd, known bool, err error) {
+func buildCmds(id string, cfg *config.Config, parts []steps.Part, bootTarget string) (cmds []steps.Cmd, known bool, err error) {
 	switch id {
 	case "partition":
 		return steps.PartitionCmds(cfg.Disk.Device, parts), true, nil
@@ -71,6 +80,20 @@ func buildCmds(id string, cfg *config.Config, parts []steps.Part) (cmds []steps.
 		return cmds, true, err
 	case "unpack":
 		return steps.UnpackCmds(cfg.Source.Squashfs, targetDir), true, nil
+	case "fstab":
+		return steps.FstabCmds(parts, targetDir), true, nil
+	case "system":
+		return steps.SystemCmds(cfg, targetDir), true, nil
+	case "user":
+		return steps.UserCmds(cfg, targetDir), true, nil
+	case "desktop":
+		return steps.DesktopCmds(cfg, targetDir), true, nil
+	case "bootloader":
+		return steps.BootloaderCmds(bootTarget, cfg.Disk.Device, targetDir), true, nil
+	case "services":
+		return steps.ServicesCmds(cfg, targetDir), true, nil
+	case "finish":
+		return steps.FinishCmds(parts, targetDir), true, nil
 	}
 	return nil, false, nil
 }
@@ -212,8 +235,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	em.Plan(plan)
 
 	efi := steps.DefaultEnv().HasEFI()
-	target := steps.ResolveTarget(cfg.Bootloader.Target, efi)
-	parts := steps.Layout(cfg.Disk.Device, cfg.Swap(), target)
+	bootTarget := steps.ResolveTarget(cfg.Bootloader.Target, efi)
+	parts := steps.Layout(cfg.Disk.Device, cfg.Swap(), bootTarget)
 
 	for _, s := range plan[:last+1] {
 		t0 := time.Now()
@@ -224,7 +247,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if efi {
 				fw = "uefi"
 			}
-			em.Log("info", s.ID, fmt.Sprintf("configuración válida; firmware %s, arranque %s, escritorio %s", fw, target, cfg.Desktop.Default))
+			em.Log("info", s.ID, fmt.Sprintf("configuración válida; firmware %s, arranque %s, escritorio %s", fw, bootTarget, cfg.Desktop.Default))
 			if p := preflight(em, cfg, s.ID, dry); p != nil {
 				em.StepDone(s.ID, false, time.Since(t0))
 				exit := events.ExitStepFailed
@@ -242,7 +265,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			continue
 		}
 
-		cmds, known, berr := buildCmds(s.ID, cfg, parts)
+		cmds, known, berr := buildCmds(s.ID, cfg, parts, bootTarget)
 		if berr != nil {
 			em.StepDone(s.ID, false, time.Since(t0))
 			return fail(events.ExitStepFailed, s.ID, events.ErrInternal, berr.Error(), "")

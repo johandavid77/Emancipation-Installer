@@ -23,17 +23,26 @@ type Env struct {
 	Swaps    string // /proc/swaps
 	LabelDir string // /dev/disk/by-label
 	EFIDir   string // /sys/firmware/efi
+
+	// Funciones opcionales: permiten sustituir las herramientas del live en
+	// las pruebas. Si son nil, esa comprobación se omite.
+	LookupLabel func(string) string            // alternativa a by-label (blkid -L)
+	ListSource  func(string) ([]string, error) // lista de archivos del squashfs
+	Locales     func() (string, error)         // locales disponibles (locale -a)
 }
 
 // DefaultEnv devuelve las rutas reales del sistema.
 func DefaultEnv() Env {
 	return Env{
-		SysBlock: "/sys/block",
-		SysClass: "/sys/class/block",
-		Mounts:   "/proc/self/mounts",
-		Swaps:    "/proc/swaps",
-		LabelDir: "/dev/disk/by-label",
-		EFIDir:   "/sys/firmware/efi",
+		SysBlock:    "/sys/block",
+		SysClass:    "/sys/class/block",
+		Mounts:      "/proc/self/mounts",
+		Swaps:       "/proc/swaps",
+		LabelDir:    "/dev/disk/by-label",
+		EFIDir:      "/sys/firmware/efi",
+		LookupLabel: lookupLabel,
+		ListSource:  listSource,
+		Locales:     listLocales,
 	}
 }
 
@@ -110,14 +119,32 @@ func (e Env) Busy(disk string) []string {
 	return out
 }
 
-// BootDisk devuelve el disco que contiene el medio live (la etiqueta
-// LiveLabel), o "" si no se arrancó desde un medio así.
+// bootSource devuelve el dispositivo del medio live y si se ha podido
+// identificar. Primero prueba by-label y, si no está, usa blkid (en el live
+// donde /dev/disk/by-label puede no existir).
+func (e Env) bootSource() (string, bool) {
+	if real, err := filepath.EvalSymlinks(filepath.Join(e.LabelDir, LiveLabel)); err == nil {
+		return real, true
+	}
+	if _, err := os.Lstat(filepath.Join(e.LabelDir, LiveLabel)); err == nil {
+		return "", false
+	}
+	if e.LookupLabel != nil {
+		if out := strings.TrimSpace(e.LookupLabel(LiveLabel)); out != "" {
+			return out, true
+		}
+	}
+	return "", false
+}
+
+// BootDisk devuelve el disco (o la partición, si no se puede subir al disco)
+// que contiene el medio live; "" si no se ha podido identificar.
 func (e Env) BootDisk() string {
-	real, err := filepath.EvalSymlinks(filepath.Join(e.LabelDir, LiveLabel))
-	if err != nil {
+	src, known := e.bootSource()
+	if !known || src == "" {
 		return ""
 	}
-	name := filepath.Base(real)
+	name := filepath.Base(src)
 	p, err := filepath.EvalSymlinks(filepath.Join(e.SysClass, name))
 	if err != nil {
 		return "/dev/" + name
@@ -141,7 +168,9 @@ func Preflight(c *config.Config, e Env) []Problem {
 		if busy := e.Busy(dev); len(busy) > 0 {
 			add(events.ErrDiskBusy, fmt.Sprintf("%s tiene particiones en uso: %s", dev, strings.Join(busy, ", ")))
 		}
-		if boot := e.BootDisk(); boot == dev {
+		if _, known := e.bootSource(); !known {
+			add(events.ErrInternal, "no se pudo identificar el medio de arranque ("+LiveLabel+"); por seguridad no se puede instalar")
+		} else if boot := e.BootDisk(); boot != "" && isPartOf(dev, boot) {
 			add(events.ErrDiskBusy, fmt.Sprintf("%s es el medio de arranque (%s)", dev, LiveLabel))
 		}
 	}
@@ -150,6 +179,50 @@ func Preflight(c *config.Config, e Env) []Problem {
 	}
 	if _, err := os.Stat(c.Source.Squashfs); err != nil {
 		add(events.ErrConfigInvalid, fmt.Sprintf("no se encuentra el sistema de origen %s", c.Source.Squashfs))
+	} else if e.ListSource != nil {
+		ps = e.checkSource(ps, c)
+	}
+	return ps
+}
+
+// checkSource comprueba que el squashfs trae la sesión, el teclado y el locale
+// pedidos. Agrega los problemas a ps y lo devuelve.
+func (e Env) checkSource(ps []Problem, c *config.Config) []Problem {
+	add := func(msg string) { ps = append(ps, Problem{Code: events.ErrConfigInvalid, Message: msg}) }
+	files, err := e.ListSource(c.Source.Squashfs)
+	if err != nil {
+		add(fmt.Sprintf("no se pudo leer el sistema de origen: %v", err))
+		return ps
+	}
+	has := func(suffix string) bool {
+		for _, f := range files {
+			if strings.HasSuffix(f, suffix) {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("/" + c.Desktop.Default + ".desktop") {
+		add(fmt.Sprintf("falta la sesión %s en el sistema de origen", c.Desktop.Default))
+	}
+	if !has("/"+c.Locale.Keymap+".map") && !has("/"+c.Locale.Keymap+".map.gz") {
+		add(fmt.Sprintf("falta el teclado %s en el sistema de origen", c.Locale.Keymap))
+	}
+	base := strings.SplitN(c.Locale.Language, ".", 2)[0]
+	localeOK := false
+	if e.Locales != nil {
+		if out, err := e.Locales(); err == nil {
+			for _, line := range strings.Split(out, "\n") {
+				l := strings.TrimSpace(line)
+				if l == base || strings.EqualFold(l, base+".utf8") {
+					localeOK = true
+					break
+				}
+			}
+		}
+	}
+	if !localeOK && !has("/usr/share/i18n/locales/"+base) {
+		add(fmt.Sprintf("falta el locale %s en el sistema de origen", c.Locale.Language))
 	}
 	return ps
 }

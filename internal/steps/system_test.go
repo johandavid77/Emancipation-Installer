@@ -133,11 +133,22 @@ func entornoListo(t *testing.T) (Env, string, *config.Config) {
 	e, root := fakeEnv(t)
 	mkdirAll(t, filepath.Join(e.SysBlock, "sda"))
 	mkdirAll(t, e.EFIDir)
+	fakeLive(t, e, root, "sdb", "sdb1")
 	sq := filepath.Join(root, "rootfs.squashfs")
 	writeFile(t, sq, "x")
+	e.ListSource = func(string) ([]string, error) {
+		return []string{
+			"squashfs-root/usr/share/wayland-sessions/sway.desktop",
+			"squashfs-root/usr/share/kbd/keymaps/i386/qwerty/es.map.gz",
+			"squashfs-root/usr/lib/locale/locale-archive",
+		}, nil
+	}
+	e.Locales = func() (string, error) { return "C\nes_ES.utf8\n", nil }
 	c := &config.Config{
 		Disk:       config.Disk{Device: "/dev/sda", ConfirmErase: "/dev/sda"},
 		Bootloader: config.Bootloader{Target: "uefi"},
+		Locale:     config.Locale{Language: "es_ES.UTF-8", Keymap: "es"},
+		Desktop:    config.Desktop{Default: "sway"},
 		Source:     config.Source{Squashfs: sq},
 	}
 	return e, root, c
@@ -152,6 +163,7 @@ func TestPreflightTodoBien(t *testing.T) {
 
 func TestPreflightDiscoInexistente(t *testing.T) {
 	e, root := fakeEnv(t)
+	fakeLive(t, e, root, "sdb", "sdb1")
 	c := &config.Config{
 		Disk:       config.Disk{Device: "/dev/sda", ConfirmErase: "/dev/sda"},
 		Bootloader: config.Bootloader{Target: "uefi"},
@@ -175,6 +187,9 @@ func TestPreflightDiscoEnUso(t *testing.T) {
 
 func TestPreflightMedioDeArranque(t *testing.T) {
 	e, root, c := entornoListo(t)
+	if err := os.Remove(filepath.Join(e.LabelDir, LiveLabel)); err != nil {
+		t.Fatal(err)
+	}
 	fakeLive(t, e, root, "sda", "sda1")
 	ps := Preflight(c, e)
 	if len(ps) != 1 || ps[0].Code != events.ErrDiskBusy || !strings.Contains(ps[0].Message, "medio de arranque") {
@@ -190,5 +205,49 @@ func TestPreflightUEFISinFirmwareUEFI(t *testing.T) {
 	ps := Preflight(c, e)
 	if len(ps) != 1 || ps[0].Code != events.ErrConfigInvalid || !strings.Contains(ps[0].Message, "BIOS") {
 		t.Fatalf("problemas inesperados: %v", ps)
+	}
+}
+
+func TestBootDiskPorBlkid(t *testing.T) {
+	e, root := fakeEnv(t)
+	devFile := filepath.Join(root, "dev", "sdb1")
+	writeFile(t, devFile, "")
+	pdir := filepath.Join(root, "sys/devices/block", "sdb", "sdb1")
+	writeFile(t, filepath.Join(pdir, "partition"), "1")
+	if err := os.Symlink(pdir, filepath.Join(e.SysClass, "sdb1")); err != nil {
+		t.Fatal(err)
+	}
+	e.LookupLabel = func(label string) string {
+		if label == LiveLabel {
+			return "/dev/sdb1"
+		}
+		return ""
+	}
+	if got := e.BootDisk(); got != "/dev/sdb" {
+		t.Errorf("BootDisk = %q, quería /dev/sdb", got)
+	}
+}
+
+func TestBootDesconocidoEsFatal(t *testing.T) {
+	e, _, c := entornoListo(t)
+	if err := os.Remove(filepath.Join(e.LabelDir, LiveLabel)); err != nil {
+		t.Fatal(err)
+	}
+	ps := Preflight(c, e)
+	if len(ps) != 1 || ps[0].Code != events.ErrInternal {
+		t.Fatalf("problemas inesperados: %v", ps)
+	}
+}
+
+func TestPreflightFaltanRecursosDelOrigen(t *testing.T) {
+	e, _, c := entornoListo(t)
+	e.ListSource = func(string) ([]string, error) {
+		return []string{"squashfs-root/usr/lib/locale/locale-archive"}, nil
+	}
+	e.Locales = func() (string, error) { return "C\n", nil }
+	got := codes(Preflight(c, e))
+	want := []string{events.ErrConfigInvalid, events.ErrConfigInvalid, events.ErrConfigInvalid}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("códigos = %v, quería %v", got, want)
 	}
 }
