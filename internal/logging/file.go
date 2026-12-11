@@ -2,11 +2,13 @@
 package logging
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -18,13 +20,31 @@ type File struct {
 }
 
 // Open abre (o crea) el archivo de log, creando antes el directorio si falta.
+// Solo acepta rutas bajo /var/log o /tmp y exige un archivo regular: un log
+// nunca debe poder apuntar a un dispositivo ni seguir un symlink.
 func Open(path string) (*File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	p := filepath.Clean(path)
+	if !strings.HasPrefix(p, "/var/log/") && !strings.HasPrefix(p, "/tmp/") {
+		return nil, fmt.Errorf("ruta de log no permitida: %s", path)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return nil, fmt.Errorf("creando el directorio del log: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if st, err := os.Lstat(p); err == nil {
+		if !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("la ruta de log no es un archivo regular: %s", p)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("comprobando el log: %w", err)
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("abriendo el log: %w", err)
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, fmt.Errorf("el log no es un archivo regular: %s", p)
 	}
 	return &File{f: f}, nil
 }

@@ -40,7 +40,7 @@ contraseña en el log.
 | `desktop.default` | string | sí | `sway` o `niri`. Los dos quedan instalados; este es el predeterminado. |
 | `source.squashfs` | string | no | Defecto: `/run/miso/bootmnt/LiveOS/emancipation-rootfs.squashfs`. |
 | `options.dry_run` | bool | no | Si es `true`, el motor describe lo que haría y no toca nada. |
-| `options.log_path` | string | no | Log en vivo. Defecto: `/var/log/emancipation-install.log`. |
+| `options.log_path` | string | no | Log en vivo; debe estar dentro de `/var/log/` o `/tmp/` y ser un archivo regular. Defecto: `/var/log/emancipation-install.log`. |
 
 ## Disposición del disco (v1)
 
@@ -64,7 +64,18 @@ Fuera de v1: LUKS, dual-boot, particionado manual, otros sistemas de archivos.
 - `desktop.default` es `sway` o `niri` y su archivo `.desktop` existe en el
   sistema de origen.
 - `locale.language` y `locale.keymap` existen en el sistema de origen.
-- `user.password` no está vacía y `user.name` no es `root` ni el usuario live.
+- `user.password` no está vacía y `user.name` no es `root` ni el usuario live
+  (`souljah`).
+- `options.log_path` está bajo `/var/log/` o `/tmp/`; si ya existe, debe ser un
+  archivo regular (nunca un dispositivo ni un symlink).
+- Se identifica el medio live por `/dev/disk/by-label` o, si no existe, con
+  `blkid -L EMANCIPATION_LIVE` o buscando la etiqueta en la salida de `blkid`
+  (el live trae el blkid de busybox, que no acepta `-L`). Si no se puede
+  identificar, la comprobación previa es fatal en una instalación real.
+- El sistema de origen se lee de `source.squashfs`. El lanzador del live
+  (`/usr/bin/emancipation-live-install`) vuelve a montar el medio en
+  `/run/miso/bootmnt` antes de abrir el instalador, porque el initramfs
+  reemplaza `/run` y ese montaje se pierde.
 
 Un error de validación aborta antes de cualquier paso destructivo y se emite
 como evento `error` (ver `docs/events.md`).

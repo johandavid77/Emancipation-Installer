@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -212,6 +213,9 @@ func (c *Config) Validate() error {
 	} else if strings.ContainsAny(c.User.Password, "\r\n") {
 		add("user.password", "no puede contener saltos de línea")
 	}
+	if c.User.Name == "souljah" {
+		add("user.name", "no puede ser el usuario live")
+	}
 	switch c.Desktop.Default {
 	case "sway", "niri":
 	default:
@@ -220,8 +224,11 @@ func (c *Config) Validate() error {
 	if c.Source.Squashfs != "" && !strings.HasPrefix(c.Source.Squashfs, "/") {
 		add("source.squashfs", "debe ser una ruta absoluta")
 	}
-	if c.Options.LogPath != "" && !strings.HasPrefix(c.Options.LogPath, "/") {
-		add("options.log_path", "debe ser una ruta absoluta")
+	if c.Options.LogPath != "" {
+		lp := filepath.Clean(c.Options.LogPath)
+		if !strings.HasPrefix(lp, "/var/log/") && !strings.HasPrefix(lp, "/tmp/") {
+			add("options.log_path", "debe estar dentro de /var/log/ o /tmp/")
+		}
 	}
 
 	if len(ps) > 0 {

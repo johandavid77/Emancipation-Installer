@@ -8,6 +8,26 @@ import (
 	"time"
 )
 
+func TestOpenRechazaRutasPeligrosas(t *testing.T) {
+	if _, err := Open("/dev/sda"); err == nil {
+		t.Error("/dev/sda no debería aceptarse como log")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.log")
+	writeTarget, err := os.Create(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = writeTarget.Close()
+	link := filepath.Join(dir, "link.log")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(link); err == nil {
+		t.Error("un symlink no debería aceptarse como log")
+	}
+}
+
 func TestFileLineas(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "dir", "install.log")
 	l, err := Open(path)

@@ -81,11 +81,13 @@ func TestInvalidas(t *testing.T) {
 		{"confirmación distinta", mutate(t, `"confirm_erase": "/dev/sda"`, `"confirm_erase": "/dev/sdb"`), "disk.confirm_erase"},
 		{"hostname con espacios", mutate(t, `emancipation-pc`, `mi pc`), "hostname"},
 		{"usuario root", mutate(t, `"name": "usuario"`, `"name": "root"`), "user.name"},
+		{"usuario live", mutate(t, `"name": "usuario"`, `"name": "souljah"`), "user.name"},
 		{"contraseña vacía", mutate(t, `"secreto"`, `""`), "user.password"},
 		{"contraseña con salto de línea", mutate(t, `"secreto"`, `"se\ncreto"`), "user.password"},
 		{"escritorio desconocido", mutate(t, `"sway"`, `"gnome"`), "desktop.default"},
 		{"versión futura", mutate(t, `"version": 1`, `"version": 2`), "version"},
 		{"cargador inválido", mutate(t, `"hostname"`, `"bootloader": {"target": "pxe"}, "hostname"`), "bootloader.target"},
+		{"log en dispositivo", mutate(t, `"hostname"`, `"options": {"log_path": "/dev/sda"}, "hostname"`), "options.log_path"},
 	}
 	for _, tc := range casos {
 		t.Run(tc.nombre, func(t *testing.T) {
