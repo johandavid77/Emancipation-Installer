@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f17"/>
+      <stop offset="1" stop-color="#121824"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="426" height="6" fill="#2ecc71"/>
+  <rect x="426" width="428" height="6" fill="#f1c40f"/>
+  <rect x="854" width="426" height="6" fill="#e74c3c"/>
+  <image href="logo.svg" x="1104" y="36" width="120" height="120" opacity="0.30"/>
+  <text x="72" y="122" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="54" font-weight="700" fill="#ffffff">Sway o Niri: dos mundos Wayland</text>
+  <text x="74" y="178" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="27" fill="#cbd5e1">Mosaico clásico compatible con i3, o desplazamiento infinito moderno.</text>
+  <text x="74" y="216" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="27" fill="#cbd5e1">Ambos quedan instalados.</text>
+
+  <rect x="72" y="266" width="540" height="340" rx="18" fill="#121824" stroke="#334155" stroke-width="2"/>
+  <rect x="72" y="266" width="540" height="6" rx="3" fill="#2ecc71"/>
+  <text x="104" y="332" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="42" font-weight="700" fill="#ffffff">Sway</text>
+  <text x="104" y="398" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="24" fill="#cbd5e1">Mosaico clásico compatible con i3:</text>
+  <text x="104" y="432" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="24" fill="#cbd5e1">ligero, estable y muy configurable.</text>
+  <rect x="104" y="474" width="180" height="96" rx="8" fill="#0b0f17" stroke="#334155" stroke-width="2"/>
+  <rect x="300" y="474" width="180" height="44" rx="8" fill="#0b0f17" stroke="#334155" stroke-width="2"/>
+  <rect x="300" y="526" width="180" height="44" rx="8" fill="#0b0f17" stroke="#334155" stroke-width="2"/>
+  <rect x="104" y="474" width="42" height="6" rx="3" fill="#2ecc71"/>
+
+  <rect x="668" y="266" width="540" height="340" rx="18" fill="#121824" stroke="#334155" stroke-width="2"/>
+  <rect x="668" y="266" width="540" height="6" rx="3" fill="#f1c40f"/>
+  <text x="700" y="332" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="42" font-weight="700" fill="#ffffff">Niri</text>
+  <text x="700" y="398" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="24" fill="#cbd5e1">Ventanas en una cinta infinita con</text>
+  <text x="700" y="432" font-family="Source Sans 3, DejaVu Sans, sans-serif" font-size="24" fill="#cbd5e1">desplazamiento: moderno y fluido.</text>
+  <rect x="700" y="474" width="140" height="96" rx="8" fill="#0b0f17" stroke="#334155" stroke-width="2"/>
+  <rect x="852" y="474" width="140" height="96" rx="8" fill="#0b0f17" stroke="#334155" stroke-width="2"/>
+  <rect x="1004" y="474" width="140" height="96" rx="8" fill="#0b0f17" stroke="#334155" stroke-width="2"/>
+  <rect x="700" y="474" width="42" height="6" rx="3" fill="#f1c40f"/>
+</svg>

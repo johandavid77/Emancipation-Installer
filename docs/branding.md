@@ -29,7 +29,7 @@ branding/emancipation/
 ```toml
 [identity]
 name    = "Emancipation-OS"
-version = "0.1.8"
+version = "0.1.9"
 tagline = "Tu sistema, tus reglas"
 
 [palette]
@@ -124,3 +124,7 @@ welcome_title = "Welcome to Emancipation-OS"
   de las diapositivas. `palette.border` es el color de los bordes de tarjeta.
 - Diapositivas: la imagen ya trae su texto. `title` y `text` son su equivalente
   en texto: la TUI los muestra en rotación y la GUI no los dibuja encima.
+- Las fuentes SVG de las diapositivas están en `slides-src/`. Para regenerar
+  los PNG: `cd branding/emancipation/slides-src && ./render.sh` (necesita
+  `rsvg-convert`). El script copia `logo.svg` al directorio de las fuentes
+  porque librsvg solo resuelve imágenes relativas dentro de ese directorio.
