@@ -1,0 +1,90 @@
+#!/bin/busybox sh
+# init del initramfs del live. Es la fuente de verdad versionada: para
+# aplicarlo a un initramfs.cpio.gz ya construido usa
+# packaging/patch-initramfs.sh (ver docs/live-initramfs.md).
+/bin/busybox --install -s
+mount -t proc     none /proc
+mount -t sysfs    none /sys
+mount -t devtmpfs none /dev
+mkdir -p /dev/pts
+mount -t devpts   none /dev/pts
+mkdir -p /run
+mount -t tmpfs    none /run
+
+rescue_shell() {
+    echo "!!! Error en el init del initramfs: $1"
+    echo "!!! Cayendo a shell de rescate. Ctrl+D para reintentar switch_root."
+    exec sh
+}
+
+for mod in usb_storage uas sd_mod squashfs isofs overlay; do
+    modprobe "$mod" 2>/dev/null
+done
+
+echo /sbin/mdev > /proc/sys/kernel/hotplug 2>/dev/null
+mdev -s
+
+BOOT_LABEL="EMANCIPATION_LIVE"
+BOOT_DEV=""
+
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    BOOT_DEV=$(findfs LABEL="$BOOT_LABEL" 2>/dev/null)
+    [ -n "$BOOT_DEV" ] && break
+    sleep 1
+done
+
+if [ -z "$BOOT_DEV" ]; then
+    rescue_shell "no se encontro el medio de arranque con LABEL=$BOOT_LABEL"
+fi
+
+mkdir -p /run/miso/bootmnt
+mount -t iso9660 -o ro "$BOOT_DEV" /run/miso/bootmnt 2>/dev/null \
+    || mount -o ro "$BOOT_DEV" /run/miso/bootmnt \
+    || rescue_shell "no se pudo montar $BOOT_DEV en /run/miso/bootmnt"
+
+SQUASHFS_PATH="/run/miso/bootmnt/LiveOS/emancipation-rootfs.squashfs"
+if [ ! -f "$SQUASHFS_PATH" ]; then
+    rescue_shell "no existe $SQUASHFS_PATH dentro del medio montado"
+fi
+
+mkdir -p /run/miso/sfs
+mount -t squashfs -o loop,ro "$SQUASHFS_PATH" /run/miso/sfs \
+    || rescue_shell "no se pudo montar el squashfs $SQUASHFS_PATH"
+
+mkdir -p /run/miso/overlay/upper /run/miso/overlay/work /run/miso/newroot
+mount -t tmpfs -o size=75% none /run/miso/overlay \
+    || rescue_shell "no se pudo montar el tmpfs del overlay"
+mkdir -p /run/miso/overlay/upper /run/miso/overlay/work
+
+mount -t overlay overlay \
+    -o lowerdir=/run/miso/sfs,upperdir=/run/miso/overlay/upper,workdir=/run/miso/overlay/work \
+    /run/miso/newroot \
+    || rescue_shell "no se pudo montar el overlayfs"
+
+mkdir -p /run/miso/newroot/run/miso
+mount --move /run/miso /run/miso/newroot/run/miso 2>/dev/null
+
+: > /run/miso/newroot/etc/fstab
+rm -f /run/miso/newroot/etc/runlevels/boot/sysctl /run/miso/newroot/etc/runlevels/boot/consolefont
+sed -i 's|^command_args=.*|command_args="--system --nofork --nopidfile"|' /run/miso/newroot/etc/init.d/dbus
+sed -i 's|commandB="/sbin/getty"|commandB="/bin/getty"|' /run/miso/newroot/etc/init.d/ly
+sed -i 's|need dev|need devfs|' /run/miso/newroot/etc/init.d/seatd
+
+# Contraseña del live: souljah/123. Dos detalles del initramfs:
+#  - `chroot` es un applet de /usr/sbin, que no existe en este initramfs, así
+#    que `busybox --install -s` no lo enlaza; se invoca vía /bin/busybox.
+#  - dentro del chroot el PATH no incluye /usr/sbin, así que chpasswd se
+#    llama por ruta absoluta.
+# Antes se llamaba a ambos por nombre, fallaba en silencio y quedaba la
+# contraseña horneada en el squashfs.
+printf 'souljah:123\n' | /bin/busybox chroot /run/miso/newroot /usr/sbin/chpasswd \
+    || echo "AVISO: no se pudo fijar la contraseña del usuario live" >/dev/console
+
+echo command_background=true >> /run/miso/newroot/etc/init.d/dbus
+for fs in proc sys dev; do
+    mkdir -p /run/miso/newroot/$fs
+    mount --move /$fs /run/miso/newroot/$fs 2>/dev/null
+done
+
+exec switch_root /run/miso/newroot /sbin/init
+rescue_shell "switch_root fallo"
