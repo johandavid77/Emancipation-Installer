@@ -14,7 +14,7 @@ contraseña en el log.
   "bootloader": { "target": "auto" },
   "hostname": "emancipation-pc",
   "user": { "name": "usuario", "full_name": "Usuario", "password": "secreto", "admin": true, "autologin": false },
-  "desktop": { "default": "sway" },
+  "desktop": { "default": "niri" },
   "options": { "dry_run": true, "log_path": "/var/log/emancipation-install.log" }
 }
 ```
@@ -37,7 +37,7 @@ contraseña en el log.
 | `user.password` | string | sí | Texto plano; el motor la cifra dentro del sistema instalado. |
 | `user.admin` | bool | no | Lo agrega al grupo `wheel` (doas). Defecto: `true`. |
 | `user.autologin` | bool | no | Ly entra solo con este usuario. Defecto: `false`. |
-| `desktop.default` | string | sí | `sway` o `niri`. Los dos quedan instalados; este es el predeterminado. |
+| `desktop.default` | string | no | `niri` o `sway`. Los dos quedan instalados; este es el predeterminado. Defecto: `niri`. |
 | `source.squashfs` | string | no | Defecto: `/run/miso/bootmnt/LiveOS/emancipation-rootfs.squashfs`. |
 | `options.dry_run` | bool | no | Si es `true`, el motor describe lo que haría y no toca nada. |
 | `options.log_path` | string | no | Log en vivo; debe estar dentro de `/var/log/` o `/tmp/` y ser un archivo regular. Defecto: `/var/log/emancipation-install.log`. |

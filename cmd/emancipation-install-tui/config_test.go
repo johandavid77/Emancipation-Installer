@@ -63,8 +63,8 @@ func TestCollectConfig(t *testing.T) {
 	if c.Swap() != 1024 {
 		t.Fatalf("swap = %d, quiere 1024", c.Swap())
 	}
-	if c.Desktop.Default != "sway" {
-		t.Fatalf("desktop = %q, quiere sway", c.Desktop.Default)
+	if c.Desktop.Default != "niri" {
+		t.Fatalf("desktop = %q, quiere niri", c.Desktop.Default)
 	}
 	if !c.Options.DryRun {
 		t.Fatal("el modo por defecto debe ser dry-run")

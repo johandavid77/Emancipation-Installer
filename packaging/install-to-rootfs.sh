@@ -21,10 +21,10 @@ install -Dm755 "$REPO/packaging/live-install.sh" "$ROOT/usr/bin/emancipation-liv
 # El live arranca el instalador dentro de la sesión gráfica. openrc-init no
 # lee /etc/inittab, así que no se toca: se añade el lanzamiento a sway y niri y
 # se deja Ly con autologin en la sesión elegida (LIVE_SESSION, sin .desktop).
-LIVE_SESSION=${LIVE_SESSION:-sway}
+LIVE_SESSION=${LIVE_SESSION:-niri}
 case "$LIVE_SESSION" in
-  sway|niri) ;;
-  *) echo "LIVE_SESSION debe ser sway o niri" >&2; exit 1 ;;
+  niri|sway) ;;
+  *) echo "LIVE_SESSION debe ser niri o sway" >&2; exit 1 ;;
 esac
 SWAY="$ROOT/etc/sway/config"
 if [ -f "$SWAY" ] && ! grep -q 'emancipation-live-install' "$SWAY"; then

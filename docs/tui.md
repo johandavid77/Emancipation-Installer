@@ -61,10 +61,10 @@ sistema instalado el script no hace nada, así que reutilizar los mismos
 archivos de configuración no relanza el instalador. `openrc-init` no lee
 `/etc/inittab`, por lo que el arranque no depende de las líneas `respawn`.
 
-La sesión del autologin se elige con `LIVE_SESSION=sway|niri` al ejecutar
-`install-to-rootfs.sh` (por defecto `sway`). Ly necesita el nombre de la
-sesión sin el sufijo `.desktop` (`auto_login_session = sway`); con
-`sway.desktop` el autologin no encuentra la sesión y se queda en la pantalla
+La sesión del autologin se elige con `LIVE_SESSION=niri|sway` al ejecutar
+`install-to-rootfs.sh` (por defecto `niri`). Ly necesita el nombre de la
+sesión sin el sufijo `.desktop` (`auto_login_session = niri`); con
+`niri.desktop` el autologin no encuentra la sesión y se queda en la pantalla
 de entrada.
 
 ## Compilación

@@ -5,6 +5,6 @@
   "bootloader": { "target": "auto" },
   "hostname": "emancipation-pc",
   "user": { "name": "usuario", "full_name": "Usuario", "password": "cambia-esto", "admin": true, "autologin": false },
-  "desktop": { "default": "sway" },
+  "desktop": { "default": "niri" },
   "options": { "dry_run": true, "log_path": "/tmp/emancipation-dry-run.log" }
 }

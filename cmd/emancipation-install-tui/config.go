@@ -64,13 +64,13 @@ func collectConfig(a asker) (*config.Config, error) {
 		a.say("")
 		a.say("%s", tr("ui.system"))
 		c.Hostname = a.ask(tr("ui.hostname"), "emancipation-pc")
-		desktops := []string{tr("ui.desktop_sway"), tr("ui.desktop_niri")}
-		c.Desktop.Default = []string{"sway", "niri"}[a.choose(tr("ui.desktop"), desktops, 0)]
+		desktops := []string{tr("ui.desktop_niri"), tr("ui.desktop_sway")}
+		c.Desktop.Default = []string{"niri", "sway"}[a.choose(tr("ui.desktop"), desktops, 0)]
 		// choose devuelve el índice; el valor guardado es el id corto.
-		if strings.HasPrefix(c.Desktop.Default, "sway") {
-			c.Desktop.Default = "sway"
-		} else {
+		if strings.HasPrefix(c.Desktop.Default, "niri") {
 			c.Desktop.Default = "niri"
+		} else {
+			c.Desktop.Default = "sway"
 		}
 		c.Source.Squashfs = a.ask(tr("ui.source"), config.DefaultSquashfs)
 

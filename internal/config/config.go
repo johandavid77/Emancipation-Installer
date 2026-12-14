@@ -129,6 +129,9 @@ func (c *Config) applyDefaults() {
 		v := DefaultSwapMiB
 		c.Disk.SwapMiB = &v
 	}
+	if c.Desktop.Default == "" {
+		c.Desktop.Default = "niri"
+	}
 	if c.Bootloader.Target == "" {
 		c.Bootloader.Target = "auto"
 	}
