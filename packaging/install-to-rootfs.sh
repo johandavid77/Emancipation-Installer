@@ -27,10 +27,18 @@ case "$LIVE_SESSION" in
   *) echo "LIVE_SESSION debe ser niri o sway" >&2; exit 1 ;;
 esac
 SWAY="$ROOT/etc/sway/config"
+# Asegura que la shell arranque en la sesión sway (fallback).
+if [ -f "$SWAY" ] && ! grep -q 'emancipation-shell' "$SWAY"; then
+  printf '\n# Shell de escritorio Emancipation.\nexec emancipation-shell\n' >> "$SWAY"
+fi
 if [ -f "$SWAY" ] && ! grep -q 'emancipation-live-install' "$SWAY"; then
   printf '\n# Instalador del live al entrar. El guard del script evita que corra en\n# el sistema instalado.\nexec /usr/bin/emancipation-live-install\nfor_window [app_id="emancipation-install-gui"] fullscreen enable\n' >> "$SWAY"
 fi
 NIRI="$ROOT/etc/niri/config.kdl"
+# Asegura que la shell arranque en la sesión niri del live/instalado.
+if [ -f "$NIRI" ] && ! grep -q 'emancipation-shell' "$NIRI"; then
+  printf '\n// Shell de escritorio Emancipation.\nspawn-at-startup "emancipation-shell"\n' >> "$NIRI"
+fi
 if [ -f "$NIRI" ] && ! grep -q 'emancipation-live-install' "$NIRI"; then
   printf '\n// Instalador del live al entrar. El guard del script evita que corra en\n// el sistema instalado.\nspawn-at-startup "/usr/bin/emancipation-live-install"\n\nwindow-rule {\n    match app-id="emancipation-install-gui"\n    open-fullscreen true\n}\n' >> "$NIRI"
 fi
