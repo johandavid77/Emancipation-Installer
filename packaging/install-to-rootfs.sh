@@ -116,7 +116,8 @@ term_type="linux"
 agetty_options="--autologin $LIVE_USER --noclear"
 EOF
 install -d -m755 "$ROOT/etc/runlevels/default"
-ln -sfn ../init.d/agetty "$ROOT/etc/runlevels/default/agetty.tty1"
+ln -sfn agetty "$ROOT/etc/init.d/agetty.tty1"
+ln -sfn /etc/init.d/agetty.tty1 "$ROOT/etc/runlevels/default/agetty.tty1"
 cat > "$ROOT/etc/local.d/runtime.start" <<EOF
 #!/bin/sh
 mkdir -p /run/user/$LIVE_UID
