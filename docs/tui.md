@@ -29,17 +29,23 @@ del motor no cambia.
 
 ## Arranque automático en el live
 
-El live arranca directamente en la sesión gráfica mediante Ly, con autologin
-del usuario live (`souljah`). Al entrar, `packaging/install-to-rootfs.sh`
-añade a sway y a niri el lanzamiento de `/usr/bin/emancipation-live-install`,
-que abre el instalador gráfico (`/usr/bin/emancipation-installer`, Calamares
-con el branding de Emancipation) a pantalla completa.
+El live entra solo en `tty1`: OpenRC levanta `agetty.tty1` con
+`--autologin souljah` y el shell de login del usuario live es
+`/usr/local/bin/emancipation-live-shell` (instalado desde
+`packaging/live-shell`). Ese script arranca **niri** de forma prioritaria y,
+si el compositor no publica salidas (por ejemplo en una VM sin DRM/EGL), cae a
+**sway** con `WLR_RENDERER=pixman`. En el sistema instalado el mismo script se
+comporta como una shell normal.
+
+Al entrar en la sesión, `packaging/install-to-rootfs.sh` añade el lanzamiento
+de `/usr/bin/emancipation-live-install`, que abre el instalador gráfico propio
+(`/usr/bin/emancipation-install-gui`, Qt) a pantalla completa.
 
 En sway (`/etc/sway/config`):
 
 ```
 exec /usr/bin/emancipation-live-install
-for_window [app_id="io.calamares.calamares"] fullscreen enable
+for_window [app_id="emancipation-install-gui"] fullscreen enable
 ```
 
 En niri (`/etc/niri/config.kdl`):
@@ -48,24 +54,23 @@ En niri (`/etc/niri/config.kdl`):
 spawn-at-startup "/usr/bin/emancipation-live-install"
 
 window-rule {
-    match app-id="io.calamares.calamares"
+    match app-id="emancipation-install-gui"
     open-fullscreen true
 }
 ```
 
 `packaging/live-install.sh` comprueba que la raíz es el overlay de la ISO
 (`grep -q '^overlay / overlay ' /proc/mounts`). En la sesión gráfica ejecuta
-`/usr/bin/emancipation-installer`; si se le pasa un tty (consola), ejecuta el
+`/usr/bin/emancipation-install-gui`; si se le pasa un tty (consola), ejecuta el
 TUI como root mediante `doas`, que queda como consola de rescate. En el
 sistema instalado el script no hace nada, así que reutilizar los mismos
 archivos de configuración no relanza el instalador. `openrc-init` no lee
 `/etc/inittab`, por lo que el arranque no depende de las líneas `respawn`.
 
-La sesión del autologin se elige con `LIVE_SESSION=niri|sway` al ejecutar
-`install-to-rootfs.sh` (por defecto `niri`). Ly necesita el nombre de la
-sesión sin el sufijo `.desktop` (`auto_login_session = niri`); con
-`niri.desktop` el autologin no encuentra la sesión y se queda en la pantalla
-de entrada.
+La sesión elegida para el live se controla con `LIVE_SESSION=niri|sway` al
+ejecutar `install-to-rootfs.sh` (por defecto `niri`). Ly sigue configurado con
+ese mismo valor (`auto_login_session = niri`, sin el sufijo `.desktop`) para
+el arranque del sistema instalado.
 
 ## Compilación
 
