@@ -102,6 +102,29 @@ LIVE_GID=$(awk -F: -v u="$LIVE_USER" '$1==u {print $4}' "$ROOT/etc/passwd")
 [ -n "$LIVE_UID" ] && [ -n "$LIVE_GID" ] || { echo "no se encontró $LIVE_USER en $ROOT/etc/passwd" >&2; exit 1; }
 install -d -m700 -o "$LIVE_UID" -g "$LIVE_GID" "$ROOT/home/$LIVE_USER"
 
+# Arranque gráfico automático: autologin en tty1 y sesión niri (fallback sway).
+# Sin esto el live se queda en una tty negra y no se ve el instalador GUI.
+LIVE_SHELL=/usr/local/bin/emancipation-live-shell
+install -Dm755 "$REPO/packaging/live-shell" "$ROOT$LIVE_SHELL"
+sed -i "s|^$LIVE_USER:\([^:]*\):\([^:]*\):\([^:]*\):\([^:]*\):\([^:]*\):.*|$LIVE_USER:\1:\2:\3:\4:\5:$LIVE_SHELL|" "$ROOT/etc/passwd"
+if [ -x "$ROOT/usr/sbin/agetty" ] && [ ! -e "$ROOT/sbin/agetty" ]; then
+  ln -sf ../usr/sbin/agetty "$ROOT/sbin/agetty"
+fi
+cat > "$ROOT/etc/conf.d/agetty.tty1" <<EOF
+baud="38400"
+term_type="linux"
+agetty_options="--autologin $LIVE_USER --noclear"
+EOF
+install -d -m755 "$ROOT/etc/runlevels/default"
+ln -sfn ../init.d/agetty "$ROOT/etc/runlevels/default/agetty.tty1"
+cat > "$ROOT/etc/local.d/runtime.start" <<EOF
+#!/bin/sh
+mkdir -p /run/user/$LIVE_UID
+chown $LIVE_UID:$LIVE_GID /run/user/$LIVE_UID
+chmod 700 /run/user/$LIVE_UID
+EOF
+chmod 755 "$ROOT/etc/local.d/runtime.start"
+
 echo "instalado en $ROOT:"
 ls -l "$ROOT/usr/bin/emancipation-install" "$ROOT/usr/bin/emancipation-install-tui" "$ROOT/usr/bin/emancipation-live-install" "$ROOT/usr/bin/ver-eventos"
 [ -x "$GUI" ] && ls -l "$ROOT/usr/bin/emancipation-install-gui" || true
