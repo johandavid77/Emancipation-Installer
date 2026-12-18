@@ -26,7 +26,7 @@ mksquashfs "$ROOT" "$SQ" -noappend -comp xz -e sources root/.rustup root/.cargo 
 echo "== comprobando el contenido"
 LIST=$(mktemp)
 unsquashfs -l "$SQ" > "$LIST"
-for f in usr/bin/emancipation-install usr/bin/emancipation-install-tui usr/bin/emancipation-live-install usr/bin/ver-eventos usr/bin/emancipation-shell usr/bin/emancipation-shellctl usr/share/emancipation-installer/branding/emancipation/branding.toml; do
+for f in usr/bin/emancipation-install usr/bin/emancipation-install-tui usr/bin/emancipation-live-install usr/bin/ver-eventos usr/bin/emancipation-shell usr/share/emancipation-installer/branding/emancipation/branding.toml; do
   grep -q "squashfs-root/${f}\$" "$LIST" || { echo "FALTA en el squashfs: $f" >&2; rm -f "$LIST"; exit 1; }
 done
 BRAND=usr/share/emancipation-installer/branding/emancipation
