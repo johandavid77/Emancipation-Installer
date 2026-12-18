@@ -67,6 +67,13 @@ sistema instalado el script no hace nada, así que reutilizar los mismos
 archivos de configuración no relanza el instalador. `openrc-init` no lee
 `/etc/inittab`, por lo que el arranque no depende de las líneas `respawn`.
 
+Ly queda desactivado **solo en el live**: `install-to-rootfs.sh` añade un
+guard al inicio de `/etc/init.d/ly` que sale cuando la raíz es el overlay de
+la ISO (`grep -q '^overlay / overlay ' /proc/mounts`). Sin ese guard Ly toma
+la VT visible, muestra su prompt de texto y tapa la sesión de `tty1`, así que
+el instalador GUI no se ve. En el sistema instalado el guard no se cumple y Ly
+arranca con normalidad.
+
 La sesión elegida para el live se controla con `LIVE_SESSION=niri|sway` al
 ejecutar `install-to-rootfs.sh` (por defecto `niri`). Ly sigue configurado con
 ese mismo valor (`auto_login_session = niri`, sin el sufijo `.desktop`) para

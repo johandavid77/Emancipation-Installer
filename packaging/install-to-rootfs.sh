@@ -63,6 +63,13 @@ if [ -f "$LY_INIT" ] && grep -q 'commandB="/sbin/getty"' "$LY_INIT" &&
    [ ! -x "$ROOT/sbin/getty" ]; then
   sed -i 's|commandB="/sbin/getty"|commandB="/bin/getty"|' "$LY_INIT"
 fi
+# En el live Ly toma la VT visible (tty2) y tapa el autologin de tty1 que
+# lanza niri/sway con el instalador GUI. Se desactiva solo cuando la raíz es
+# el overlay de la ISO; en el sistema instalado arranca con normalidad.
+LY_LIVE_GUARD="grep -q '^overlay / overlay ' /proc/mounts && exit 0"
+if [ -f "$LY_INIT" ] && ! grep -qF "$LY_LIVE_GUARD" "$LY_INIT"; then
+  sed -i "2i $LY_LIVE_GUARD" "$LY_INIT"
+fi
 # dbus arranca con --nofork; sin command_background se queda en primer plano y
 # bloquea el resto del runlevel.
 DBUS_INIT="$ROOT/etc/init.d/dbus"
