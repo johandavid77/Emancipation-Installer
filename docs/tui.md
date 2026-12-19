@@ -74,6 +74,11 @@ la VT visible, muestra su prompt de texto y tapa la sesión de `tty1`, así que
 el instalador GUI no se ve. En el sistema instalado el guard no se cumple y Ly
 arranca con normalidad.
 
+También se instala en el home del usuario live una configuración mínima de
+`emancipation-shell` con el bloqueo de pantalla desactivado
+(`idle.enabled=false`, `lock.enabled=false`), para que no aparezca el diálogo
+de contraseña y no tape el instalador GUI.
+
 La sesión elegida para el live se controla con `LIVE_SESSION=niri|sway` al
 ejecutar `install-to-rootfs.sh` (por defecto `niri`). Ly sigue configurado con
 ese mismo valor (`auto_login_session = niri`, sin el sufijo `.desktop`) para

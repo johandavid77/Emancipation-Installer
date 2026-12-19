@@ -108,6 +108,18 @@ LIVE_UID=$(awk -F: -v u="$LIVE_USER" '$1==u {print $3}' "$ROOT/etc/passwd")
 LIVE_GID=$(awk -F: -v u="$LIVE_USER" '$1==u {print $4}' "$ROOT/etc/passwd")
 [ -n "$LIVE_UID" ] && [ -n "$LIVE_GID" ] || { echo "no se encontró $LIVE_USER en $ROOT/etc/passwd" >&2; exit 1; }
 install -d -m700 -o "$LIVE_UID" -g "$LIVE_GID" "$ROOT/home/$LIVE_USER"
+# En el live no debe activarse el bloqueo de pantalla: tapa el instalador GUI.
+install -d -m700 -o "$LIVE_UID" -g "$LIVE_GID" "$ROOT/home/$LIVE_USER/.config/emancipation-shell"
+cat > "$ROOT/home/$LIVE_USER/.config/emancipation-shell/config.toml" <<'TOML'
+[idle]
+enabled = false
+lock_timeout = 0
+screen_off_timeout = 0
+
+[lock]
+enabled = false
+TOML
+chown -R "$LIVE_UID:$LIVE_GID" "$ROOT/home/$LIVE_USER/.config"
 
 # Arranque gráfico automático: autologin en tty1 y sesión niri (fallback sway).
 # Sin esto el live se queda en una tty negra y no se ve el instalador GUI.
