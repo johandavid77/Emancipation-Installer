@@ -74,6 +74,11 @@ la VT visible, muestra su prompt de texto y tapa la sesión de `tty1`, así que
 el instalador GUI no se ve. En el sistema instalado el guard no se cumple y Ly
 arranca con normalidad.
 
+La sesión live fija un `PATH` completo (`/usr/local/sbin:/usr/local/bin:
+/usr/sbin:/usr/bin:/sbin:/bin`) porque `agetty --autologin` puede heredar solo
+`/bin:/usr/bin` y el motor de instalación necesita `wipefs`, `sfdisk`,
+`mkfs.fat`, `mkswap` y `blkid`, que viven en `/usr/sbin`.
+
 También se instala en el home del usuario live una configuración mínima de
 `emancipation-shell` con el bloqueo de pantalla desactivado
 (`idle.enabled=false`, `lock.enabled=false`), para que no aparezca el diálogo

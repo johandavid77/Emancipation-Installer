@@ -10,6 +10,11 @@ esac
 [ -n "${WAYLAND_DISPLAY:-}" ] && exec /usr/bin/zsh "$@"
 grep -q '^overlay / overlay ' /proc/mounts || exec /usr/bin/zsh "$@"
 
+# agetty --autologin puede dejar un PATH mínimo (/bin:/usr/bin). El instalador
+# necesita wipefs, sfdisk, mkfs.fat, mkswap y blkid, que viven en /usr/sbin.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
 uid=$(id -u)
 export XDG_SESSION_TYPE=wayland
 export XDG_SEAT=seat0

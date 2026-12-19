@@ -2,6 +2,10 @@
 # Arranca el instalador del live. En la sesión gráfica abre la GUI propia de
 # Emancipation; en consola (con un tty como argumento) usa el TUI. Solo actúa
 # en el live: si la raíz no es el overlay de la ISO, no hace nada.
+# Las herramientas de disco (wipefs, sfdisk, mkfs.fat, mkswap, blkid) están en
+# /usr/sbin; no dependemos del PATH que herede la sesión.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 grep -q '^overlay / overlay ' /proc/mounts || exit 0
 
 # Monta el medio live. El initramfs monta el squashfs y luego reemplaza /run,
