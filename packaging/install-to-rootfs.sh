@@ -97,6 +97,15 @@ rm -rf "$SHARE"
 install -d -m755 "$SHARE"
 cp -r "$REPO/branding" "$SHARE/branding"
 rm -rf "$SHARE/branding/emancipation/slides-src" # fuentes SVG no se necesitan en el live
+# Fondos propios: se añaden a /usr/share/wallpapers sin tocar los existentes.
+if [ -d "$REPO/branding/emancipation/wallpapers" ]; then
+  install -d -m755 "$ROOT/usr/share/wallpapers"
+  for f in "$REPO"/branding/emancipation/wallpapers/*.png; do
+    [ -e "$f" ] || continue
+    install -Dm644 "$f" "$ROOT/usr/share/wallpapers/$(basename "$f")"
+  done
+  rm -rf "$SHARE/branding/emancipation/wallpapers"
+fi
 cp -r "$REPO/examples" "$SHARE/examples"
 chown -R root:root "$SHARE"
 
