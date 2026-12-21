@@ -26,23 +26,52 @@ if [ ! -d "$XDG_RUNTIME_DIR" ]; then
   export XDG_RUNTIME_DIR="/tmp/runtime-$uid"
 fi
 
+# En el arranque temprano agetty puede adelantarse a seatd y a udev. Sin el
+# socket de seatd ni los nodos DRM, niri/sway no pueden abrir sesión: esperar
+# evita panics en cascada y el respawn continuo de agetty.
+n=0
+while [ "$n" -lt 40 ]; do
+  if [ -S /run/seatd.sock ] && /bin/busybox pidof seatd >/dev/null 2>&1 &&
+     [ -e /dev/dri/card0 ]; then
+    break
+  fi
+  sleep 1
+  n=$((n + 1))
+done
+
+# Si quedara una sesión niri viva de un intento anterior, esperar a que
+# termine en vez de lanzar otra que chocaría con el seat.
+if /bin/busybox pidof niri >/dev/null 2>&1; then
+  while /bin/busybox pidof niri >/dev/null 2>&1; do
+    sleep 2
+  done
+  sleep 1
+fi
+
+# Restos de intentos previos no deben confundir la detección de la sesión nueva.
+rm -f "$XDG_RUNTIME_DIR"/niri.wayland-*.sock 2>/dev/null || true
+
 # niri es la sesión prioritaria.
 export XDG_CURRENT_DESKTOP=niri
 export XDG_SESSION_DESKTOP=niri
 dbus-run-session /usr/bin/niri --session >> /tmp/niri-session.log 2>&1 &
 NIRI_PID=$!
 HAS_OUTPUTS=0
-for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+i=0
+# El primer arranque en VM con virtio-gl puede tardar decenas de segundos
+# (inicialización de EGL/DRM); esperar hasta 150 s antes de considerarlo fallo.
+while [ "$i" -lt 150 ]; do
   sleep 1
-  SOCK=$(ls "$XDG_RUNTIME_DIR"/niri.wayland-*.sock 2>/dev/null | head -n 1)
+  i=$((i + 1))
+  kill -0 "$NIRI_PID" 2>/dev/null || break
+  SOCK=$(ls -t "$XDG_RUNTIME_DIR"/niri.wayland-*.sock 2>/dev/null | head -n 1)
   if [ -n "$SOCK" ]; then
-    OUT=$(NIRI_SOCKET="$SOCK" niri msg outputs 2>/dev/null | grep -c 'Output' || true)
+    OUT=$(NIRI_SOCKET="$SOCK" timeout 3 niri msg outputs 2>/dev/null | grep -c 'Output' || true)
     if [ "$OUT" -gt 0 ]; then
       HAS_OUTPUTS=1
       break
     fi
   fi
-  kill -0 "$NIRI_PID" 2>/dev/null || break
 done
 
 if [ "$HAS_OUTPUTS" -eq 1 ]; then
@@ -50,9 +79,20 @@ if [ "$HAS_OUTPUTS" -eq 1 ]; then
   exit $?
 fi
 
-# Fallback: sway con renderizador por software.
+# Fallback: sway con renderizador por software. Matar niri por completo (no
+# solo el wrapper dbus-run-session) para no dejar el seat ocupado ni procesos
+# huérfanos que bloquearían la siguiente sesión.
 kill "$NIRI_PID" 2>/dev/null || true
-pkill -9 -x niri 2>/dev/null || true
+/bin/busybox pkill -TERM -x niri 2>/dev/null || true
+j=0
+while /bin/busybox pidof niri >/dev/null 2>&1 && [ "$j" -lt 5 ]; do
+  sleep 1
+  j=$((j + 1))
+done
+/bin/busybox pkill -KILL -x niri 2>/dev/null || true
+kill -KILL "$NIRI_PID" 2>/dev/null || true
+wait "$NIRI_PID" 2>/dev/null || true
+rm -f "$XDG_RUNTIME_DIR"/niri.wayland-*.sock 2>/dev/null || true
 sleep 1
 export XDG_CURRENT_DESKTOP=sway
 export XDG_SESSION_DESKTOP=sway
