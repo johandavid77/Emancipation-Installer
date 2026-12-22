@@ -69,6 +69,12 @@ private:
     QWidget *buildDone();
 
     void refreshDisks();
+    void updateDiskInfo();
+    void addPartitionRow(int sizeMiB, const QString &fs, const QString &mount, const QString &label);
+    void removePartitionRow();
+    QJsonArray manualPartitions() const;
+    bool validateManual();
+    int selectedDiskMiB() const;
     void updateNav();
     void setStep(int page);
     bool validateDisk();
@@ -93,6 +99,14 @@ private:
     // Disco
     QListWidget *m_disks = nullptr;
     QCheckBox *m_confirmErase = nullptr;
+    QComboBox *m_diskMode = nullptr;
+    QComboBox *m_diskTable = nullptr;
+    QTableWidget *m_partitions = nullptr;
+    QLabel *m_diskInfo = nullptr;
+    QPushButton *m_addPart = nullptr;
+    QPushButton *m_removePart = nullptr;
+    QPushButton *m_autoPart = nullptr;
+    QWidget *m_manualBox = nullptr;
 
     // Usuario
     QLineEdit *m_fullName = nullptr;
@@ -340,12 +354,14 @@ QWidget *MainWindow::buildDisk()
     t->setObjectName("title");
     v->addWidget(t);
 
-    QLabel *b = new QLabel(tr("Se borrará todo el contenido del disco seleccionado."), page);
+    QLabel *b = new QLabel(tr("Elige el modo automático para borrar el disco y dejarlo listo, o modo manual para definir las particiones."), page);
     b->setObjectName("subtitle");
+    b->setWordWrap(true);
     v->addWidget(b);
 
     m_disks = new QListWidget(page);
-    v->addWidget(m_disks, 1);
+    m_disks->setMaximumHeight(180);
+    v->addWidget(m_disks);
 
     QHBoxLayout *row = new QHBoxLayout;
     QPushButton *refresh = new QPushButton(tr("Actualizar"), page);
@@ -356,7 +372,79 @@ QWidget *MainWindow::buildDisk()
     row->addWidget(m_confirmErase);
     v->addLayout(row);
 
+    QFormLayout *modeForm = new QFormLayout;
+    modeForm->setSpacing(10);
+    m_diskMode = new QComboBox(page);
+    m_diskMode->addItem(tr("Automático (recomendado): usa todo el disco"), "auto");
+    m_diskMode->addItem(tr("Manual: yo defino las particiones"), "manual");
+    modeForm->addRow(tr("Modo"), m_diskMode);
+
+    m_diskTable = new QComboBox(page);
+    m_diskTable->addItem(tr("GPT (recomendado)"), "gpt");
+    m_diskTable->addItem(tr("MBR (solo BIOS/legado)"), "mbr");
+    modeForm->addRow(tr("Tabla"), m_diskTable);
+    v->addLayout(modeForm);
+
+    m_manualBox = new QWidget(page);
+    QVBoxLayout *mv = new QVBoxLayout(m_manualBox);
+    mv->setContentsMargins(0, 0, 0, 0);
+    mv->setSpacing(8);
+
+    m_diskInfo = new QLabel(tr("Modo manual: define tamaño, sistema de archivos y punto de montaje. Usa 0 en tamaño para ocupar el resto."), m_manualBox);
+    m_diskInfo->setObjectName("subtitle");
+    m_diskInfo->setWordWrap(true);
+    mv->addWidget(m_diskInfo);
+
+    m_partitions = new QTableWidget(0, 4, m_manualBox);
+    m_partitions->setHorizontalHeaderLabels({tr("Tamaño (MiB)"), tr("Sistema"), tr("Montaje"), tr("Etiqueta")});
+    m_partitions->horizontalHeader()->setStretchLastSection(true);
+    m_partitions->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_partitions->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_partitions->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_partitions->verticalHeader()->setVisible(false);
+    m_partitions->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_partitions->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_partitions->setMinimumHeight(180);
+    mv->addWidget(m_partitions, 1);
+
+    QHBoxLayout *partRow = new QHBoxLayout;
+    m_addPart = new QPushButton(tr("Añadir partición"), m_manualBox);
+    m_addPart->setObjectName("secondary");
+    m_removePart = new QPushButton(tr("Quitar"), m_manualBox);
+    m_removePart->setObjectName("secondary");
+    m_autoPart = new QPushButton(tr("Cargar esquema recomendado"), m_manualBox);
+    m_autoPart->setObjectName("secondary");
+    partRow->addWidget(m_addPart);
+    partRow->addWidget(m_removePart);
+    partRow->addWidget(m_autoPart);
+    partRow->addStretch(1);
+    mv->addLayout(partRow);
+
+    v->addWidget(m_manualBox, 1);
+
     connect(refresh, &QPushButton::clicked, this, &MainWindow::refreshDisks);
+    connect(m_addPart, &QPushButton::clicked, this, [this] { addPartitionRow(0, "ext4", "", ""); });
+    connect(m_removePart, &QPushButton::clicked, this, &MainWindow::removePartitionRow);
+    connect(m_autoPart, &QPushButton::clicked, this, [this] {
+        m_partitions->setRowCount(0);
+        addPartitionRow(512, "fat32", "/boot/efi", "EFI");
+        addPartitionRow(2048, "swap", "swap", "swap");
+        addPartitionRow(0, "btrfs", "/", "emancipation-root");
+    });
+    connect(m_diskMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
+        const bool manual = m_diskMode && m_diskMode->currentData().toString() == "manual";
+        if (m_manualBox)
+            m_manualBox->setVisible(manual);
+        if (m_diskTable)
+            m_diskTable->setEnabled(manual);
+    });
+    connect(m_disks, &QListWidget::currentItemChanged, this, [this] { updateDiskInfo(); });
+
+    m_manualBox->setVisible(false);
+    m_diskTable->setEnabled(false);
+    addPartitionRow(512, "fat32", "/boot/efi", "EFI");
+    addPartitionRow(2048, "swap", "swap", "swap");
+    addPartitionRow(0, "btrfs", "/", "emancipation-root");
 
     return page;
 }
@@ -519,11 +607,185 @@ void MainWindow::refreshDisks()
                                     .arg(name, humanSize(bytes), model.isEmpty() ? "" : "   ·   " + model);
         QListWidgetItem *item = new QListWidgetItem(caption, m_disks);
         item->setData(Qt::UserRole, "/dev/" + name);
+        item->setData(Qt::UserRole + 1, qlonglong(bytes / (1024 * 1024)));
     }
     if (m_disks->count() > 0)
         m_disks->setCurrentRow(0);
     else
         m_disks->addItem(tr("No se han encontrado discos instalables."));
+    updateDiskInfo();
+}
+
+void MainWindow::updateDiskInfo()
+{
+    if (!m_diskInfo)
+        return;
+    const int mib = selectedDiskMiB();
+    if (mib > 0)
+        m_diskInfo->setText(tr("Disco seleccionado: %1 MiB. 0 en tamaño = usar el resto.").arg(mib));
+    else
+        m_diskInfo->setText(tr("Modo manual: define tamaño, sistema de archivos y punto de montaje. Usa 0 en tamaño para ocupar el resto."));
+}
+
+int MainWindow::selectedDiskMiB() const
+{
+    if (!m_disks || !m_disks->currentItem())
+        return 0;
+    return int(m_disks->currentItem()->data(Qt::UserRole + 1).toLongLong());
+}
+
+void MainWindow::addPartitionRow(int sizeMiB, const QString &fs, const QString &mount, const QString &label)
+{
+    const int row = m_partitions->rowCount();
+    m_partitions->insertRow(row);
+
+    QSpinBox *size = new QSpinBox(m_partitions);
+    size->setRange(0, 1048576);
+    size->setSuffix(" MiB");
+    size->setSpecialValueText(tr("Resto (0)"));
+    size->setValue(sizeMiB);
+    m_partitions->setCellWidget(row, 0, size);
+
+    QComboBox *fsBox = new QComboBox(m_partitions);
+    fsBox->addItems({"btrfs", "ext4", "fat32", "swap"});
+    fsBox->setCurrentText(fs);
+    m_partitions->setCellWidget(row, 1, fsBox);
+
+    QComboBox *mountBox = new QComboBox(m_partitions);
+    mountBox->setEditable(true);
+    mountBox->addItems({"/", "/boot/efi", "/home", "/var", "swap", ""});
+    mountBox->setCurrentText(mount);
+    m_partitions->setCellWidget(row, 2, mountBox);
+
+    QLineEdit *labelEdit = new QLineEdit(m_partitions);
+    labelEdit->setPlaceholderText(tr("opcional"));
+    labelEdit->setText(label);
+    m_partitions->setCellWidget(row, 3, labelEdit);
+
+    auto sync = [fsBox, mountBox]() {
+        if (fsBox->currentText() == "swap")
+            mountBox->setCurrentText("swap");
+        else if (mountBox->currentText() == "swap")
+            mountBox->setCurrentText("");
+    };
+    connect(fsBox, &QComboBox::currentTextChanged, this, [sync](const QString &) { sync(); });
+}
+
+void MainWindow::removePartitionRow()
+{
+    const int row = m_partitions->currentRow();
+    if (row >= 0)
+        m_partitions->removeRow(row);
+}
+
+QJsonArray MainWindow::manualPartitions() const
+{
+    QJsonArray out;
+    for (int row = 0; row < m_partitions->rowCount(); ++row) {
+        auto *size = qobject_cast<QSpinBox *>(m_partitions->cellWidget(row, 0));
+        auto *fs = qobject_cast<QComboBox *>(m_partitions->cellWidget(row, 1));
+        auto *mount = qobject_cast<QComboBox *>(m_partitions->cellWidget(row, 2));
+        auto *label = qobject_cast<QLineEdit *>(m_partitions->cellWidget(row, 3));
+        QJsonObject p;
+        p["size_mib"] = size ? size->value() : 0;
+        p["filesystem"] = fs ? fs->currentText() : QString("ext4");
+        const QString m = mount ? mount->currentText().trimmed() : QString();
+        const QString l = label ? label->text().trimmed() : QString();
+        if (!m.isEmpty())
+            p["mount"] = m;
+        if (!l.isEmpty())
+            p["label"] = l;
+        out.append(p);
+    }
+    return out;
+}
+
+bool MainWindow::validateManual()
+{
+    const QJsonArray parts = manualPartitions();
+    if (parts.isEmpty()) {
+        QMessageBox::warning(this, tr("Particiones"), tr("Añade al menos una partición."));
+        return false;
+    }
+    bool hasRoot = false;
+    bool hasEfi = false;
+    int restCount = 0;
+    qint64 total = 0;
+    QSet<QString> mounts;
+    QSet<QString> labels;
+    for (int i = 0; i < parts.size(); ++i) {
+        const QJsonObject p = parts.at(i).toObject();
+        const int size = p.value("size_mib").toInt();
+        const QString fs = p.value("filesystem").toString();
+        const QString mount = p.value("mount").toString().trimmed();
+        const QString label = p.value("label").toString().trimmed();
+        if (size < 0) {
+            QMessageBox::warning(this, tr("Particiones"), tr("El tamaño no puede ser negativo."));
+            return false;
+        }
+        if (size == 0) {
+            restCount++;
+            if (i != parts.size() - 1) {
+                QMessageBox::warning(this, tr("Particiones"), tr("Solo la última partición puede usar el resto del disco (tamaño 0)."));
+                return false;
+            }
+        }
+        total += size;
+        if (!mount.isEmpty()) {
+            if (mounts.contains(mount)) {
+                QMessageBox::warning(this, tr("Particiones"), tr("Hay dos particiones con el mismo punto de montaje: %1").arg(mount));
+                return false;
+            }
+            mounts.insert(mount);
+        }
+        if (!label.isEmpty() && labels.contains(label)) {
+            QMessageBox::warning(this, tr("Particiones"), tr("Las etiquetas deben ser únicas: %1").arg(label));
+            return false;
+        }
+        if (!label.isEmpty())
+            labels.insert(label);
+
+        if (mount == "/") {
+            hasRoot = true;
+            if (fs != "btrfs" && fs != "ext4") {
+                QMessageBox::warning(this, tr("Particiones"), tr("La partición raíz (/) debe ser btrfs o ext4."));
+                return false;
+            }
+        }
+        if (mount == "/boot/efi") {
+            hasEfi = true;
+            if (fs != "fat32") {
+                QMessageBox::warning(this, tr("Particiones"), tr("La partición /boot/efi debe ser fat32."));
+                return false;
+            }
+        }
+        if (fs == "swap" && !mount.isEmpty() && mount != "swap") {
+            QMessageBox::warning(this, tr("Particiones"), tr("La partición swap no debe montarse en una ruta."));
+            return false;
+        }
+    }
+    if (!hasRoot) {
+        QMessageBox::warning(this, tr("Particiones"), tr("Hace falta una partición montada en /."));
+        return false;
+    }
+    const QString target = QFileInfo("/sys/firmware/efi").exists() ? "uefi" : "bios";
+    if ((target == "uefi" || m_diskTable->currentData().toString() == "gpt") && !hasEfi) {
+        // En BIOS puro sin UEFI también permitimos sin ESP, pero en UEFI es obligatoria.
+        if (target == "uefi") {
+            QMessageBox::warning(this, tr("Particiones"), tr("En UEFI hace falta una partición /boot/efi (FAT32)."));
+            return false;
+        }
+    }
+    const int diskMiB = selectedDiskMiB();
+    if (diskMiB > 0 && total > diskMiB) {
+        QMessageBox::warning(this, tr("Particiones"), tr("Las particiones suman %1 MiB y el disco tiene %2 MiB.").arg(total).arg(diskMiB));
+        return false;
+    }
+    if (restCount > 1) {
+        QMessageBox::warning(this, tr("Particiones"), tr("Solo una partición puede usar el resto del disco."));
+        return false;
+    }
+    return true;
 }
 
 bool MainWindow::validateDisk()
@@ -538,6 +800,8 @@ bool MainWindow::validateDisk()
                              tr("Marca la casilla para confirmar que se borrará el disco."));
         return false;
     }
+    if (m_diskMode && m_diskMode->currentData().toString() == "manual")
+        return validateManual();
     return true;
 }
 
@@ -596,8 +860,24 @@ void MainWindow::setStep(int page)
 void MainWindow::fillSummary()
 {
     const QString device = m_disks->currentItem()->data(Qt::UserRole).toString();
+    const bool manual = m_diskMode && m_diskMode->currentData().toString() == "manual";
     QString html;
     html += QString("<p><b>%1</b> %2</p>").arg(tr("Disco:"), device.toHtmlEscaped());
+    html += QString("<p><b>%1</b> %2</p>").arg(tr("Modo:"), manual ? tr("Manual") : tr("Automático"));
+    if (manual) {
+        html += QString("<p><b>%1</b> %2</p>").arg(tr("Tabla:"), m_diskTable->currentText().toHtmlEscaped());
+        html += QString("<p><b>%1</b></p><ul>").arg(tr("Particiones:"));
+        const QJsonArray parts = manualPartitions();
+        for (const QJsonValue &v : parts) {
+            const QJsonObject p = v.toObject();
+            const QString size = p.value("size_mib").toInt() == 0 ? tr("resto") : QString::number(p.value("size_mib").toInt()) + " MiB";
+            html += QString("<li>%1 · %2 · %3</li>")
+                        .arg(size.toHtmlEscaped(),
+                             p.value("filesystem").toString().toHtmlEscaped(),
+                             p.value("mount").toString().isEmpty() ? tr("(sin montaje)") : p.value("mount").toString().toHtmlEscaped());
+        }
+        html += "</ul>";
+    }
     html += QString("<p><b>%1</b> %2</p>").arg(tr("Equipo:"), m_hostname->text().toHtmlEscaped());
     html += QString("<p><b>%1</b> %2</p>").arg(tr("Usuario:"), m_userName->text().toHtmlEscaped());
     if (!m_fullName->text().trimmed().isEmpty())
@@ -633,7 +913,14 @@ void MainWindow::startInstall()
     QJsonObject disk;
     disk["device"] = device;
     disk["confirm_erase"] = device;
-    disk["swap_mib"] = 2048;
+    const bool manual = m_diskMode && m_diskMode->currentData().toString() == "manual";
+    disk["mode"] = manual ? "manual" : "auto";
+    if (manual) {
+        disk["table"] = m_diskTable ? m_diskTable->currentData().toString() : "gpt";
+        disk["partitions"] = manualPartitions();
+    } else {
+        disk["swap_mib"] = 2048;
+    }
 
     QJsonObject bootloader;
     bootloader["target"] = "auto";

@@ -27,10 +27,33 @@ func sfdiskType(code string) string {
 	}
 }
 
+// sfdiskTypeMBR traduce el mismo código al tipo hexadecimal de una tabla DOS.
+func sfdiskTypeMBR(code string) string {
+	switch code {
+	case "ef00":
+		return "ef"
+	case "8200":
+		return "82"
+	default:
+		return "83"
+	}
+}
+
 // partitionScript genera el esquema que sfdisk lee por la entrada estándar.
-// La partición sin tamaño ocupa el resto del disco.
-func partitionScript(parts []Part) string {
+// La partición sin tamaño ocupa el resto del disco. En MBR no existen
+// nombres de partición, así que solo se escribe el tipo.
+func partitionScript(table string, parts []Part) string {
 	var b strings.Builder
+	if table == "mbr" || table == "dos" {
+		b.WriteString("label: dos\n")
+		for _, p := range parts {
+			if p.SizeMiB > 0 {
+				fmt.Fprintf(&b, "size=%dMiB, ", p.SizeMiB)
+			}
+			fmt.Fprintf(&b, "type=%s\n", sfdiskTypeMBR(p.Type))
+		}
+		return b.String()
+	}
 	b.WriteString("label: gpt\n")
 	for _, p := range parts {
 		if p.SizeMiB > 0 {
@@ -44,11 +67,19 @@ func partitionScript(parts []Part) string {
 // PartitionCmds borra las firmas del disco y crea la tabla GPT con las
 // particiones de Layout, todo en un solo comando sfdisk.
 func PartitionCmds(disk string, parts []Part) []Cmd {
+	return PartitionCmdsTable(disk, "gpt", parts)
+}
+
+// PartitionCmdsTable es como PartitionCmds pero permite elegir GPT o MBR.
+func PartitionCmdsTable(disk, table string, parts []Part) []Cmd {
+	if table == "" {
+		table = "gpt"
+	}
 	return []Cmd{
 		cmd("wipefs", "--all", "--force", disk),
 		{
 			Args:  []string{"sfdisk", "--wipe", "always", "--wipe-partitions", "always", disk},
-			Stdin: partitionScript(parts),
+			Stdin: partitionScript(table, parts),
 		},
 		cmd("partprobe", disk),
 		cmd("udevadm", "settle"),

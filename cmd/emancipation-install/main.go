@@ -72,7 +72,7 @@ func describe(p steps.Part) string {
 func buildCmds(id string, cfg *config.Config, parts []steps.Part, bootTarget string) (cmds []steps.Cmd, known bool, err error) {
 	switch id {
 	case "partition":
-		return steps.PartitionCmds(cfg.Disk.Device, parts), true, nil
+		return steps.PartitionCmdsTable(cfg.Disk.Device, cfg.Disk.Table, parts), true, nil
 	case "format":
 		return steps.FormatCmds(parts), true, nil
 	case "mount":
@@ -232,11 +232,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		pre = "[dry-run] "
 	}
 
-	em.Plan(plan)
-
 	efi := steps.DefaultEnv().HasEFI()
 	bootTarget := steps.ResolveTarget(cfg.Bootloader.Target, efi)
-	parts := steps.Layout(cfg.Disk.Device, cfg.Swap(), bootTarget)
+	parts, layoutErr := steps.LayoutFor(cfg, bootTarget)
+	if layoutErr != nil {
+		return fail(events.ExitConfigInvalid, "validate", events.ErrConfigInvalid, layoutErr.Error(), "")
+	}
+
+	em.Plan(plan)
 
 	for _, s := range plan[:last+1] {
 		t0 := time.Now()
@@ -248,6 +251,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				fw = "uefi"
 			}
 			em.Log("info", s.ID, fmt.Sprintf("configuración válida; firmware %s, arranque %s, escritorio %s", fw, bootTarget, cfg.Desktop.Default))
+			if cfg.IsManual() {
+				table := cfg.Disk.Table
+				if table == "" {
+					table = "gpt"
+				}
+				em.Log("info", s.ID, fmt.Sprintf("particionado manual: tabla %s, %d particiones", table, len(parts)))
+			}
 			if p := preflight(em, cfg, s.ID, dry); p != nil {
 				em.StepDone(s.ID, false, time.Since(t0))
 				exit := events.ExitStepFailed

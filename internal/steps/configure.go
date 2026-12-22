@@ -3,6 +3,7 @@ package steps
 import (
 	"fmt"
 	"path"
+	"sort"
 	"strings"
 
 	"github.com/johandavid77/Emancipation-Installer/internal/config"
@@ -26,19 +27,33 @@ func FstabCmds(parts []Part, target string) []Cmd {
 	var b strings.Builder
 	b.WriteString("# Generado por el instalador de Emancipation-OS\n")
 	for _, p := range parts {
-		if p.Mount == "/" && p.FS == "btrfs" {
-			fmt.Fprintf(&b, "LABEL=%s / btrfs subvol=@,defaults 0 1\n", p.Label)
-			fmt.Fprintf(&b, "LABEL=%s /home btrfs subvol=@home,defaults 0 2\n", p.Label)
-			fmt.Fprintf(&b, "LABEL=%s /.snapshots btrfs subvol=@snapshots,defaults 0 2\n", p.Label)
-			break
+		if p.Mount != "/" {
+			continue
 		}
+		switch p.FS {
+		case "btrfs":
+			for _, s := range RootSubvolumes(parts) {
+				pass := 2
+				if s.Mount == "/" {
+					pass = 1
+				}
+				fmt.Fprintf(&b, "LABEL=%s %s btrfs subvol=%s,defaults 0 %d\n", p.Label, s.Mount, s.Name, pass)
+			}
+		case "ext4":
+			fmt.Fprintf(&b, "LABEL=%s / ext4 defaults 0 1\n", p.Label)
+		}
+		break
 	}
 	for _, p := range parts {
 		switch {
+		case p.Mount == "/" || p.Mount == "" && p.FS != "swap":
+			continue
 		case p.Mount == "/boot/efi":
 			fmt.Fprintf(&b, "LABEL=%s %s vfat umask=0077 0 2\n", p.Label, p.Mount)
 		case p.FS == "swap":
 			fmt.Fprintf(&b, "LABEL=%s none swap pri=1 0 0\n", p.Label)
+		case p.Mount != "":
+			fmt.Fprintf(&b, "LABEL=%s %s %s defaults 0 2\n", p.Label, p.Mount, p.FS)
 		}
 	}
 	return []Cmd{
@@ -186,8 +201,39 @@ func FinishCmds(parts []Part, target string) []Cmd {
 			cmds = append(cmds, cmd("swapoff", p.Dev))
 		}
 	}
-	for _, rel := range []string{"boot/efi", "home", ".snapshots"} {
-		cmds = append(cmds, cmd("umount", path.Join(target, rel)))
+	var mounts []string
+	seen := map[string]bool{}
+	add := func(m string) {
+		if m != "" && !seen[m] {
+			seen[m] = true
+			mounts = append(mounts, m)
+		}
+	}
+	rootBtrfs := false
+	hasHome := false
+	for _, p := range parts {
+		if p.Mount == "/" && p.FS == "btrfs" {
+			rootBtrfs = true
+		}
+		if p.Mount == "/" || p.FS == "swap" {
+			continue
+		}
+		if p.Mount == "/home" {
+			hasHome = true
+		}
+		add(p.Mount)
+	}
+	if rootBtrfs {
+		if !hasHome {
+			add("/home")
+		}
+		add("/.snapshots")
+	}
+	sort.SliceStable(mounts, func(i, j int) bool {
+		return mountDepth(mounts[i]) > mountDepth(mounts[j])
+	})
+	for _, m := range mounts {
+		cmds = append(cmds, cmd("umount", path.Join(target, m)))
 	}
 	return append(cmds, cmd("umount", target), cmd("sync"))
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/johandavid77/Emancipation-Installer/internal/config"
@@ -65,6 +66,22 @@ func (e Env) IsWholeDisk(dev string) bool {
 	}
 	_, err := os.Stat(filepath.Join(e.SysBlock, strings.TrimPrefix(dev, "/dev/")))
 	return err == nil
+}
+
+// DiskSizeMiB lee el tamaño del disco entero desde /sys/block.
+func (e Env) DiskSizeMiB(dev string) (int64, bool) {
+	if !e.IsWholeDisk(dev) {
+		return 0, false
+	}
+	data, err := os.ReadFile(filepath.Join(e.SysBlock, strings.TrimPrefix(dev, "/dev/"), "size"))
+	if err != nil {
+		return 0, false
+	}
+	sectors, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
+	if err != nil || sectors <= 0 {
+		return 0, false
+	}
+	return sectors / 2048, true // sectores de 512 bytes
 }
 
 // isPartOf indica si src es el disco o una de sus particiones: sda1 es
@@ -172,6 +189,17 @@ func Preflight(c *config.Config, e Env) []Problem {
 			add(events.ErrInternal, "no se pudo identificar el medio de arranque ("+LiveLabel+"); por seguridad no se puede instalar")
 		} else if boot := e.BootDisk(); boot != "" && isPartOf(dev, boot) {
 			add(events.ErrDiskBusy, fmt.Sprintf("%s es el medio de arranque (%s)", dev, LiveLabel))
+		}
+		if c.IsManual() {
+			if size, ok := e.DiskSizeMiB(dev); ok {
+				sum := 0
+				for _, p := range c.Disk.Partitions {
+					sum += p.SizeMiB
+				}
+				if int64(sum) > size {
+					add(events.ErrConfigInvalid, fmt.Sprintf("las particiones manuales suman %d MiB y %s tiene %d MiB", sum, dev, size))
+				}
+			}
 		}
 	}
 	if c.Bootloader.Target == "uefi" && !e.HasEFI() {

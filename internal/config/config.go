@@ -41,9 +41,23 @@ type Locale struct {
 }
 
 type Disk struct {
-	Device       string `json:"device"`
-	ConfirmErase string `json:"confirm_erase"`
-	SwapMiB      *int   `json:"swap_mib"`
+	Device       string      `json:"device"`
+	ConfirmErase string      `json:"confirm_erase"`
+	SwapMiB      *int        `json:"swap_mib"`
+	Mode         string      `json:"mode,omitempty"`       // auto o manual
+	Table        string      `json:"table,omitempty"`      // gpt o mbr
+	Partitions   []Partition `json:"partitions,omitempty"` // solo en modo manual
+}
+
+// Partition describe una partición creada a mano. SizeMiB 0 significa "el
+// resto del disco" y solo puede aparecer en la última partición. Mount vacío
+// deja la partición formateada pero sin montar; para swap se acepta "swap" o
+// vacío.
+type Partition struct {
+	SizeMiB    int    `json:"size_mib"`
+	Filesystem string `json:"filesystem"`
+	Label      string `json:"label,omitempty"`
+	Mount      string `json:"mount,omitempty"`
 }
 
 type Bootloader struct {
@@ -99,7 +113,111 @@ var (
 	reDevice   = regexp.MustCompile(`^/dev/[a-z][a-z0-9]+$`)
 	reHostname = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	reUser     = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	reLabel    = regexp.MustCompile(`^[A-Za-z0-9_.-]{0,32}$`)
+	reMount    = regexp.MustCompile(`^/([A-Za-z0-9_.@+-]+(/[A-Za-z0-9_.@+-]+)*)?$`)
 )
+
+// filesystemsManual lista los sistemas de archivos que el instalador sabe
+// crear en modo manual.
+var filesystemsManual = map[string]bool{"btrfs": true, "ext4": true, "fat32": true, "swap": true}
+
+// validatePartitions comprueba la tabla manual: una raíz, una ESP como
+// máximo, un swap como máximo, puntos de montaje únicos y una sola partición
+// abierta al resto del disco.
+func (c *Config) validatePartitions(add func(string, string)) {
+	parts := c.Disk.Partitions
+	if len(parts) == 0 {
+		add("disk.partitions", "el modo manual necesita al menos una partición")
+		return
+	}
+	if c.Disk.Table == "mbr" && len(parts) > 4 {
+		add("disk.partitions", "una tabla MBR admite como máximo 4 particiones primarias")
+	}
+	roots, esps, swaps, rest, last := 0, 0, 0, 0, len(parts)-1
+	mounts := map[string]bool{}
+	labels := map[string]bool{}
+	for i, p := range parts {
+		field := fmt.Sprintf("disk.partitions[%d]", i)
+		if p.SizeMiB < 0 {
+			add(field+".size_mib", "no puede ser negativo")
+		}
+		if p.SizeMiB == 0 {
+			rest++
+			if i != last {
+				add(field+".size_mib", "solo la última partición puede ocupar el resto del disco")
+			}
+		}
+		if !filesystemsManual[p.Filesystem] {
+			add(field+".filesystem", "debe ser btrfs, ext4, fat32 o swap")
+			continue
+		}
+		if !reLabel.MatchString(p.Label) {
+			add(field+".label", "solo letras, números, punto, guion y guion bajo (máximo 32)")
+		}
+		if p.Label != "" {
+			if labels[p.Label] {
+				add(field+".label", "las etiquetas deben ser únicas")
+			}
+			labels[p.Label] = true
+			switch p.Filesystem {
+			case "fat32":
+				if len(p.Label) > 11 {
+					add(field+".label", "FAT32 admite etiquetas de 11 caracteres como máximo")
+				}
+			case "ext4":
+				if len(p.Label) > 16 {
+					add(field+".label", "ext4 admite etiquetas de 16 caracteres como máximo")
+				}
+			}
+		}
+		mount := p.Mount
+		if p.Filesystem == "swap" {
+			swaps++
+			if mount != "" && mount != "swap" {
+				add(field+".mount", "el swap no se monta; deja mount vacío o \"swap\"")
+			}
+			continue
+		}
+		if mount == "" {
+			continue
+		}
+		if !reMount.MatchString(mount) || mount == "/" && p.Filesystem == "fat32" {
+			add(field+".mount", "punto de montaje absoluto esperado, por ejemplo /home")
+			continue
+		}
+		if mounts[mount] {
+			add(field+".mount", "hay dos particiones montadas en el mismo punto")
+		}
+		mounts[mount] = true
+		switch mount {
+		case "/":
+			roots++
+			if p.Filesystem != "btrfs" && p.Filesystem != "ext4" {
+				add(field+".filesystem", "la raíz debe ser btrfs o ext4")
+			}
+		case "/boot/efi":
+			esps++
+			if p.Filesystem != "fat32" {
+				add(field+".filesystem", "la ESP debe ser fat32")
+			}
+		}
+	}
+	if roots != 1 {
+		add("disk.partitions", "debe haber exactamente una partición montada en /")
+	}
+	if esps > 1 {
+		add("disk.partitions", "solo puede haber una partición /boot/efi")
+	}
+	if swaps > 1 {
+		add("disk.partitions", "solo puede haber una partición de swap")
+	}
+	if rest > 1 {
+		add("disk.partitions", "solo una partición puede ocupar el resto del disco")
+	}
+	if mounts["/"] && mounts["/.snapshots"] {
+		add("disk.partitions", "/.snapshots lo gestiona la raíz btrfs; no lo montes aparte")
+	}
+}
 
 // Load lee la configuración desde r, rechaza campos desconocidos, aplica los
 // valores por defecto y la valida. Un error de validación es *ValidationError.
@@ -129,6 +247,12 @@ func (c *Config) applyDefaults() {
 		v := DefaultSwapMiB
 		c.Disk.SwapMiB = &v
 	}
+	if c.Disk.Mode == "" {
+		c.Disk.Mode = "auto"
+	}
+	if c.Disk.Table == "" {
+		c.Disk.Table = "gpt"
+	}
 	if c.Desktop.Default == "" {
 		c.Desktop.Default = "niri"
 	}
@@ -154,6 +278,9 @@ func (c *Config) Swap() int {
 	}
 	return *c.Disk.SwapMiB
 }
+
+// IsManual indica si el usuario definió las particiones a mano.
+func (c *Config) IsManual() bool { return c.Disk.Mode == "manual" }
 
 // IsAdmin indica si el usuario entra al grupo wheel (por defecto sí).
 func (c *Config) IsAdmin() bool {
@@ -197,6 +324,21 @@ func (c *Config) Validate() error {
 	}
 	if s := c.Swap(); s < 0 || s > 131072 {
 		add("disk.swap_mib", "debe estar entre 0 y 131072")
+	}
+	switch c.Disk.Mode {
+	case "", "auto":
+		if len(c.Disk.Partitions) > 0 {
+			add("disk.partitions", "solo se permiten en modo manual")
+		}
+	case "manual":
+		c.validatePartitions(add)
+	default:
+		add("disk.mode", "debe ser auto o manual")
+	}
+	switch c.Disk.Table {
+	case "", "gpt", "mbr":
+	default:
+		add("disk.table", "debe ser gpt o mbr")
 	}
 	switch c.Bootloader.Target {
 	case "", "auto", "uefi", "bios", "hybrid":
