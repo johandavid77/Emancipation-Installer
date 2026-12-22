@@ -18,6 +18,11 @@ if [ -x "$GUI" ]; then install -Dm755 "$GUI" "$ROOT/usr/bin/emancipation-install
 install -Dm755 "$REPO/packaging/ver-eventos.sh" "$ROOT/usr/bin/ver-eventos"
 install -Dm755 "$REPO/packaging/live-install.sh" "$ROOT/usr/bin/emancipation-live-install"
 
+# El lanzamiento del instalador desde la sesión gráfica no tiene tty: doas -n
+# necesita una regla nopass. Solo afecta al live; /etc/skel no se toca.
+DOAS="$ROOT/etc/doas.conf"
+[ -e "$DOAS" ] || printf '%s\n' 'permit nopass souljah' > "$DOAS"
+
 # El live arranca el instalador dentro de la sesión gráfica. openrc-init no
 # lee /etc/inittab, así que no se toca: se añade el lanzamiento a sway y niri y
 # se deja Ly con autologin en la sesión elegida (LIVE_SESSION, sin .desktop).

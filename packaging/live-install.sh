@@ -24,11 +24,11 @@ mount_live() {
 }
 
 # Todo lo demás (montar el medio, particionar, escribir) necesita root; doas
-# sin tty no funciona, así que se re-ejecuta con `doas env`. Como doas reinicia
+# sin tty no funciona: se re-ejecuta con `doas -n env` (config nopass del live). Como doas reinicia
 # el entorno, las variables de la sesión gráfica se pasan explícitamente; si
 # no, la rama de la GUI no las encuentra y se abriría el TUI.
 if [ "$(id -u)" -ne 0 ] && [ -x /usr/bin/doas ]; then
-  exec /usr/bin/doas env \
+  exec /usr/bin/doas -n env \
     PATH="$PATH" \
     HOME="$HOME" USER="${USER:-root}" \
     XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" \
